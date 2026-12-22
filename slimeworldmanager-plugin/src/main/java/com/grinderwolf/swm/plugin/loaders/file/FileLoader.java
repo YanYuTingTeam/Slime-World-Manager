@@ -44,6 +44,12 @@ public class FileLoader implements SlimeLoader {
             throw new UnknownWorldException(worldName);
         }
 
+        if (readOnly) {
+            try (RandomAccessFile file = new RandomAccessFile(new File(worldDir, worldName + ".slime"), "r")) {
+                return readWorld(file);
+            }
+        }
+
         RandomAccessFile file = worldFiles.computeIfAbsent(worldName, (world) -> {
 
             try {
@@ -54,18 +60,20 @@ public class FileLoader implements SlimeLoader {
 
         });
 
-        if (!readOnly) {
-            FileChannel channel = file.getChannel();
+        FileChannel channel = file.getChannel();
 
-            try {
-                if (channel.tryLock() == null) {
-                    throw new WorldInUseException(worldName);
-                }
-            } catch (OverlappingFileLockException ex) {
+        try {
+            if (channel.tryLock() == null) {
                 throw new WorldInUseException(worldName);
             }
+        } catch (OverlappingFileLockException ex) {
+            throw new WorldInUseException(worldName);
         }
 
+        return readWorld(file);
+    }
+
+    private byte[] readWorld(RandomAccessFile file) throws IOException {
         if (file.length() > Integer.MAX_VALUE) {
             throw new IndexOutOfBoundsException("World is too big!");
         }
