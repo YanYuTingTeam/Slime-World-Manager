@@ -7,6 +7,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class Converter {
@@ -52,6 +53,10 @@ public class Converter {
 
                     ((CompoundTag) tag).getValue().forEach((key, value) -> compound.set(key, convertTag(value)));
 
+                    if (compound.hasKeyOfType("tag", 10)) {
+                        restoreFireworkColors(compound);
+                    }
+
                     return compound;
                 default:
                     throw new IllegalArgumentException("Invalid tag type " + tag.getType().name());
@@ -61,6 +66,31 @@ public class Converter {
             LOGGER.error(tag.toString());
 
             throw ex;
+        }
+    }
+
+    private static void restoreFireworkColors(NBTTagCompound item) {
+        String id = item.getString("id");
+        if ("minecraft:fireworks".equals(id)) {
+            NBTTagList effects = item.getCompound("tag").getCompound("Fireworks").getList("Explosions", 10);
+            for (int i = 0; i < effects.size(); i++) {
+                restoreColors(effects.get(i));
+            }
+        } else if ("minecraft:firework_charge".equals(id)) {
+            restoreColors(item.getCompound("tag").getCompound("Explosion"));
+        }
+    }
+
+    private static void restoreColors(NBTTagCompound effect) {
+        // Older saves wrote both Colors and FadeColors under the same empty name.
+        if (!effect.hasKeyOfType("", 11) || effect.getIntArray("Colors").length > 0) {
+            return;
+        }
+
+        int[] colors = effect.getIntArray("");
+        if (colors.length > 0 && Arrays.stream(colors).allMatch(color -> color >= 0 && color <= 0xFFFFFF)) {
+            effect.setIntArray("Colors", colors);
+            effect.remove("");
         }
     }
 
@@ -102,7 +132,7 @@ public class Converter {
 
                 return compound;
             case 11:
-                return new IntArrayTag("", ((NBTTagIntArray) base).c());
+                return new IntArrayTag(name, ((NBTTagIntArray) base).c());
             default:
                 throw new IllegalArgumentException("Invalid tag type " + base.getTypeId());
         }
